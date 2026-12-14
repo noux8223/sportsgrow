@@ -33,3 +33,6 @@ _view-preview.html
 # Agent local state
 .commandcode/
 .orca/
+
+# Agent tool config with local database credentials
+opencode.json
