@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영상 분석 엔진 자체 테스트</title>
+<style>
+  body { background:#0b0f14; color:#e8eef5; font-family:-apple-system,"Apple SD Gothic Neo",sans-serif; margin:0; padding:20px; }
+  h1 { font-size:17px; margin:0 0 12px; }
+  #result { white-space:pre-wrap; font-family:ui-monospace,Menlo,monospace; font-size:12.5px; line-height:1.7;
+    background:#121a23; border:1px solid #1e2a36; border-radius:10px; padding:14px; }
+  #va-root { max-width:900px; margin-top:18px; }
+  .pass { color:#3ddc84; } .fail { color:#ff6b6b; }
+</style>
+</head>
+<body>
+  <h1>영상 분석 엔진 자체 테스트</h1>
+  <pre id="result">running...</pre>
+  <div id="va-root"></div>
+  <script src="../js/video-analysis.js"></script>
+  <script>
+  (function () {
+    "use strict";
+    var lines = [];
+    var failed = 0;
+
+    function check(name, ok, detail) {
+      if (!ok) failed += 1;
+      lines.push((ok ? "PASS  " : "FAIL  ") + name + (detail === undefined ? "" : "  -> " + detail));
+    }
+
+    function paperPixels(canvas) {
+      var ctx = canvas.getContext("2d");
+      var data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      var count = 0;
+      for (var i = 3; i < data.length; i += 4) if (data[i] > 8) count += 1;
+      return count;
+    }
+
+    function wait(ms) { return new Promise(function (r) { window.setTimeout(r, ms); }); }
+
+    function seek(video, seconds) {
+      return new Promise(function (resolve) {
+        function handler() { video.removeEventListener("seeked", handler); resolve(); }
+        video.addEventListener("seeked", handler);
+        video.currentTime = seconds;
+      });
+    }
+
+    function finish() {
+      lines.push("");
+      lines.push(failed ? "RESULT: FAIL (" + failed + ")" : "RESULT: PASS (all checks)");
+      document.getElementById("result").textContent = lines.join("\n");
+      document.title = failed ? "SELFTEST-FAIL" : "SELFTEST-PASS";
+    }
+
+    function run() {
+      var root = document.getElementById("va-root");
+      var api = window.VideoAnalysis.mount(root, { clipId: "selftest-clip" });
+      var state = api.state;
+      var video = root.querySelector("video");
+      var canvas = root.querySelector("canvas");
+      var apiAvailable = Boolean(window.VideoAnalysis);
+
+      check("엔진 마운트", apiAvailable && Boolean(state));
+      check("requestVideoFrameCallback 지원", typeof video.requestVideoFrameCallback === "function");
+      check("MediaRecorder 지원", typeof window.MediaRecorder === "function");
+      check("canvas.captureStream 지원", typeof HTMLCanvasElement.prototype.captureStream === "function");
+
+      api.makeDemoClip().then(function (blob) {
+        check("테스트 클립 녹화", Boolean(blob) && blob.size > 10000, blob ? Math.round(blob.size / 1024) + "KB" : "none");
+        if (!blob) { finish(); return; }
+        api.loadFile(new File([blob], "selftest.webm", { type: blob.type }));
+        return wait(900);
+      }).then(function () {
+        check("클립 로드", video.readyState >= 2 && video.duration > 1, video.duration.toFixed(2) + "s");
+        check("fps 추정", state.fps >= 24 && state.fps <= 60, state.fps + "fps");
+        return seek(video, 1.0);
+      }).then(function () {
+        var rect = canvas.getBoundingClientRect();
+        check("캔버스 오버레이 크기", rect.width > 200 && rect.height > 100,
+          Math.round(rect.width) + "x" + Math.round(rect.height));
+
+        function pointer(type, x, y) {
+          canvas.dispatchEvent(new PointerEvent(type, {
+            pointerId: 1, bubbles: true, cancelable: true, isPrimary: true,
+            clientX: rect.left + x, clientY: rect.top + y
+          }));
+        }
+
+        state.tool = "line";
+        state.pinned = true;
+        pointer("pointerdown", 80, 90);
+        pointer("pointermove", 300, 220);
+        pointer("pointerup", 300, 220);
+
+        check("선 주석 생성", state.notes.length === 1, state.notes.length + "개");
+        var note = state.notes[0] || {};
+        check("주석은 현재 프레임에 고정", Math.abs(note.t_ms - 1000) < 40, note.t_ms + "ms");
+        check("좌표 정규화", note.points && note.points[1][0] > 0.2 && note.points[1][0] < 0.95,
+          JSON.stringify(note.points && note.points[1]));
+        check("캔버스에 그려짐", paperPixels(canvas) > 200, paperPixels(canvas) + "px");
+
+        var before = video.currentTime;
+        root.querySelector('[aria-label="다음 프레임"]').click();
+        return wait(150).then(function () {
+          var deltaMs = Math.round((video.currentTime - before) * 1000);
+          var expected = Math.round(1000 / state.fps);
+          check("프레임 스텝", Math.abs(deltaMs - expected) <= 2, deltaMs + "ms (기대 " + expected + "ms)");
+          return seek(video, 2.4);
+        }).then(function () {
+          check("다른 프레임에서 고정 주석 숨김", paperPixels(canvas) === 0, paperPixels(canvas) + "px");
+          state.pinned = false;
+          state.tool = "circle";
+          pointer("pointerdown", 200, 150);
+          pointer("pointermove", 260, 150);
+          pointer("pointerup", 260, 150);
+          return seek(video, 0.2);
+        }).then(function () {
+          check("고정 없는 주석은 항상 표시", paperPixels(canvas) > 100, paperPixels(canvas) + "px");
+          check("주석 저장소 기록", Boolean(window.localStorage.getItem("sg.va.notes.selftest-clip")));
+
+          var snapshot = JSON.parse(window.localStorage.getItem("sg.va.notes.selftest-clip") || "{}");
+          check("저장된 주석 개수", (snapshot.notes || []).length === 2, (snapshot.notes || []).length + "개");
+
+          root.querySelector('[aria-label="이전 프레임"]').click();
+          return wait(120);
+        }).then(function () {
+          var label = root.querySelectorAll(".va-time")[1].textContent;
+          check("프레임 라벨", /^F\d+ · \d+fps$/.test(label), label);
+
+          root.querySelectorAll(".va-tool")[4].click();
+          check("도구 선택 반영", state.tool === "circle", state.tool);
+
+          root.querySelectorAll(".va-btn")[6].click();
+          finish();
+        });
+      }).catch(function (error) {
+        lines.push("ERROR " + (error && error.message ? error.message : String(error)));
+        failed += 1;
+        finish();
+      });
+    }
+
+    function boot() {
+      if (!window.VideoAnalysis) {
+        lines.push("FAIL  js/video-analysis.js 미로드");
+        document.getElementById("result").textContent = lines.join("\n");
+        document.title = "SELFTEST-FAIL";
+        return;
+      }
+      run();
+    }
+
+    window.addEventListener("load", boot);
+  })();
+  </script>
+</body>
+</html>

@@ -26,6 +26,7 @@
 - 루트 HTML은 Pretendard를 `css/fonts/pretendard.css`로 읽고, `index.html` 푸터의 관리자 로그인 링크는 없습니다.
 - `js/api-dashboard.js`는 API 영역을 `.app` 안에 두거나, 파일럿 빌드의 `main.sg-api-loading` 자리에 둡니다.
 - `server/scripts/build-pilot.mjs`는 그 역할 페이지에 `css/app.css`를 다시 둡니다.
+- `js/video-analysis.js`는 영상 분석 엔진입니다. 재생·프레임 스텝·드로잉·음성·비교를 의존성 없이 구현했고, 주석은 정규화 좌표 JSON입니다. 검증 페이지는 `prototype/video-analysis.selftest.html`이고 19개 항목이 통과합니다. 서버 계약은 아직 없고 주석은 `localStorage`에만 남습니다. 검토 정본은 `docs/영상-분석-구현-검토.md`입니다. 설계서의 v1 Non-Goals는 그대로이고 영상은 v1 비목표입니다.
 
 `a927a51`에 들어간 서버 맞춤은 로그인 시간, 초상 동의, 활성화 게이트, 주간 리포트 동의, 통계 수집 설정입니다.
 

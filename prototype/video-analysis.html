@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sports Grow 영상 분석 프로토타입</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #0b0f14;
+    color: #e8eef5;
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .pg-head {
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    padding: 20px 20px 8px; border-bottom: 1px solid #1b2530;
+  }
+  .pg-head h1 { margin: 0; font-size: 19px; letter-spacing: -0.02em; }
+  .pg-head p { margin: 0; font-size: 13px; color: #8698a9; }
+  .pg-body { padding: 16px 20px 48px; max-width: 1180px; }
+  .pg-note {
+    margin: 14px 0 0; padding: 12px 14px; border-radius: 10px;
+    background: #121a23; border: 1px solid #1b2530; font-size: 13px; line-height: 1.65; color: #a7b7c6;
+  }
+  .pg-note b { color: #e8eef5; }
+  .pg-note code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #9fd0ff; }
+</style>
+</head>
+<body>
+  <header class="pg-head">
+    <h1>영상 분석 프로토타입</h1>
+    <p>OnForm 기법을 오픈 웹 API만으로 구현한 검증 페이지 · 외부 의존성 없음</p>
+  </header>
+  <main class="pg-body">
+    <div id="va-root"></div>
+    <p class="pg-note">
+      <b>검증 항목</b>: 프레임 스텝 · 슬로모션(0.125x) · 루프 · 9종 드로잉(좌표 정규화) · 프레임 고정 주석 ·
+      코치 음성 피드백 · 나란히 비교 · 주석 JSON 내보내기. 클립이 없으면 <code>테스트 클립</code>을 누르세요.
+    </p>
+  </main>
+  <script src="../js/video-analysis.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var root = document.getElementById("va-root");
+      if (!window.VideoAnalysis) {
+        root.textContent = "js/video-analysis.js 를 불러오지 못했습니다.";
+        return;
+      }
+      window.__va = window.VideoAnalysis.mount(root, { clipId: "demo-p-haram-swing" });
+    })();
+  </script>
+</body>
+</html>
